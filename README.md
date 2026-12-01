@@ -42,6 +42,17 @@ Unter Windows einfach **`spiegeln.pyw` doppelklicken** – es öffnet sich ein F
 
 Aus dem Terminal startet man das Fenster mit `python spiegeln.pyw`.
 
+**Starter auf dem Desktop:** Am saubersten ist eine Verknüpfung (Rechtsklick auf `spiegeln.pyw` →
+*Senden an* → *Desktop (Verknüpfung erstellen)*). Eine **Kopie** von `spiegeln.pyw` funktioniert
+ebenfalls. Sie sucht den Projektordner (mit `spiegeln.py`) in dieser Reihenfolge:
+
+1. Ordner aus der Umgebungsvariable `IMAGE_MIRROR_HOME`
+2. Ordner, in dem der Starter liegt
+3. `PROJEKT_ORDNER` – oben in `spiegeln.pyw` fest eingetragen; nach einem Umzug des Projekts anpassen
+
+**Startfehler** werden in `%LOCALAPPDATA%\Image_Mirror\spiegeln.log` protokolliert. Eine `.pyw`
+hat keine Konsole – erscheint das Fenster nicht, steht der Grund dort.
+
 ## Kommandozeile – Schnellstart
 
 Alle Bilder im Ordner `Screenshots` vertikal spiegeln und die Originale direkt ersetzen:

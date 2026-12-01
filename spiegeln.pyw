@@ -5,37 +5,111 @@ Starten:  Doppelklick auf spiegeln.pyw (ohne Konsolenfenster)
 
 Die eigentliche Bildverarbeitung steckt in spiegeln.py, das weiterhin
 auch direkt über die Kommandozeile benutzt werden kann.
+
+Diese Datei darf auch allein liegen (z. B. als Kopie auf dem Desktop). Der
+Projektordner (mit ``spiegeln.py``) wird in dieser Reihenfolge gesucht:
+
+1. Ordner aus der Umgebungsvariable ``IMAGE_MIRROR_HOME``
+2. Ordner, in dem diese Datei liegt
+3. ``PROJEKT_ORDNER`` (unten fest eingetragen – bei Umzug des Projekts anpassen)
+
+Jeder Startfehler landet in ``%LOCALAPPDATA%\\Image_Mirror\\spiegeln.log``,
+weil eine .pyw-Datei keine Konsole hat.
 """
 
 from __future__ import annotations
 
+import logging
+import os
 import queue
 import subprocess
 import sys
+import tempfile
 import threading
 import tkinter as tk
+import traceback
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-HERE = Path(__file__).resolve().parent
 TITEL = "Bilder spiegeln"
+APP_ORDNER = "Image_Mirror"
+MODUL_DATEI = "spiegeln.py"
+UMGEBUNGSVARIABLE = "IMAGE_MIRROR_HOME"
+
+# Fest eingetragener Projektordner (für Kopien des Starters außerhalb des Projekts).
+PROJEKT_ORDNER = Path(r"C:\Users\Benfraj\Downloads\Image_Mirror")
+
+log = logging.getLogger("spiegeln_gui")
 
 
-def _venv_python() -> Path | None:
-    """Pfad zum (konsolenlosen) Python einer .venv neben dem Skript, falls vorhanden."""
-    if sys.platform == "win32":
-        kandidaten = [HERE / ".venv" / "Scripts" / "pythonw.exe",
-                      HERE / ".venv" / "Scripts" / "python.exe"]
-    else:
-        kandidaten = [HERE / ".venv" / "bin" / "python"]
-    return next((p for p in kandidaten if p.exists()), None)
+# ---------------------------------------------------------------- Protokoll
+def _protokoll_einrichten() -> Path:
+    """Logdatei als Allererstes einrichten, damit auch Importfehler protokolliert werden."""
+    ordner = Path(tempfile.gettempdir())
+    for basis in (os.environ.get("LOCALAPPDATA"), str(Path.home())):
+        if basis:
+            try:
+                (Path(basis) / APP_ORDNER).mkdir(parents=True, exist_ok=True)
+                ordner = Path(basis) / APP_ORDNER
+                break
+            except OSError:
+                continue
+    datei = ordner / "spiegeln.log"
+    try:
+        handler: logging.Handler = RotatingFileHandler(
+            datei, maxBytes=500_000, backupCount=2, encoding="utf-8")
+    except OSError:
+        handler = logging.NullHandler()
+    handler.setFormatter(logging.Formatter("%(asctime)s  %(levelname)-7s  %(message)s"))
+    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    return datei
+
+
+def _ausnahmen_protokollieren() -> None:
+    """Unbehandelte Fehler (auch in Threads und Tk-Callbacks) ins Log schreiben."""
+    def text(typ, wert, tb) -> str:
+        return "".join(traceback.format_exception(typ, wert, tb))
+
+    sys.excepthook = lambda t, v, tb: log.critical("Unbehandelter Fehler:\n%s", text(t, v, tb))
+    threading.excepthook = lambda a: log.critical(
+        "Unbehandelter Fehler im Thread:\n%s", text(a.exc_type, a.exc_value, a.exc_traceback))
+    tk.Tk.report_callback_exception = lambda _s, t, v, tb: log.error(
+        "Fehler in der Oberfläche:\n%s", text(t, v, tb))
 
 
 def _fehler_anzeigen(text: str) -> None:
-    root = tk.Tk()
-    root.withdraw()
-    messagebox.showerror(TITEL, text)
-    root.destroy()
+    """Ohne Konsole wären Fehler sonst unsichtbar."""
+    try:
+        root = tk.Tk()
+        root.withdraw()
+        messagebox.showerror(TITEL, text)
+        root.destroy()
+    except Exception:  # noqa: BLE001 – das Log hat den Fehler trotzdem
+        log.exception("Fehlermeldung konnte nicht angezeigt werden")
+
+
+# ---------------------------------------------------------------- Projekt finden
+def _kandidaten() -> list[Path]:
+    liste = []
+    if os.environ.get(UMGEBUNGSVARIABLE):
+        liste.append(Path(os.environ[UMGEBUNGSVARIABLE]))
+    liste += [Path(__file__).resolve().parent, PROJEKT_ORDNER]
+    return list(dict.fromkeys(liste))
+
+
+def _projekt_finden() -> Path | None:
+    return next((o for o in _kandidaten() if (o / MODUL_DATEI).is_file()), None)
+
+
+def _venv_python(projekt: Path) -> Path | None:
+    """Pfad zum (konsolenlosen) Python einer .venv im Projektordner, falls vorhanden."""
+    if sys.platform == "win32":
+        kandidaten = [projekt / ".venv" / "Scripts" / "pythonw.exe",
+                      projekt / ".venv" / "Scripts" / "python.exe"]
+    else:
+        kandidaten = [projekt / ".venv" / "bin" / "python"]
+    return next((p for p in kandidaten if p.exists()), None)
 
 
 class SpiegelApp(tk.Tk):
@@ -187,21 +261,55 @@ class SpiegelApp(tk.Tk):
 
 
 def main() -> None:
+    logdatei = _protokoll_einrichten()
+    _ausnahmen_protokollieren()
+    log.info("Starter: %s (Python %s, %s)", Path(__file__).resolve(),
+             sys.version.split()[0], sys.executable)
+
+    projekt = _projekt_finden()
+    if projekt is None:
+        gesucht = "\n".join(f"  • {p}" for p in _kandidaten())
+        log.error("'%s' nicht gefunden. Gesucht in:\n%s", MODUL_DATEI, gesucht)
+        _fehler_anzeigen(
+            f"Die Programmdatei „{MODUL_DATEI}“ wurde nicht gefunden.\n\nGesucht in:\n{gesucht}\n\n"
+            f"Abhilfe: In dieser Datei PROJEKT_ORDNER anpassen, die Umgebungsvariable "
+            f"{UMGEBUNGSVARIABLE} setzen oder statt einer Kopie eine Verknüpfung "
+            f"auf den Desktop legen.\n\nProtokoll:\n{logdatei}"
+        )
+        return
+    log.info("Projektordner: %s", projekt)
+
     try:
         import PIL  # noqa: F401
     except ImportError:
         # Mit globalem Python ohne Pillow gestartet, aber eine .venv existiert -> dort neu starten.
-        venv_python = _venv_python()
+        venv_python = _venv_python(projekt)
         if sys.prefix == sys.base_prefix and venv_python is not None:
-            subprocess.Popen([str(venv_python), str(Path(__file__).resolve())], cwd=HERE)
+            log.info("Pillow fehlt – Neustart mit %s", venv_python)
+            try:
+                subprocess.Popen([str(venv_python), str(Path(__file__).resolve())], cwd=projekt)
+            except OSError as exc:
+                log.exception("Neustart mit der .venv fehlgeschlagen")
+                _fehler_anzeigen(f"Neustart mit der .venv fehlgeschlagen:\n{exc}\n\nProtokoll:\n{logdatei}")
             return
-        _fehler_anzeigen("Das Paket 'Pillow' fehlt.\n\nInstallieren mit:\n  pip install Pillow")
+        log.error("Pillow fehlt (Python: %s)", sys.executable)
+        _fehler_anzeigen("Das Paket 'Pillow' fehlt.\n\nInstallieren mit:\n  pip install Pillow"
+                         f"\n\nProtokoll:\n{logdatei}")
         return
 
-    sys.path.insert(0, str(HERE))
-    from spiegeln import finde_bilder, spiegle_bild
+    sys.path.insert(0, str(projekt))
+    try:
+        from spiegeln import finde_bilder, spiegle_bild
+    except BaseException as exc:  # noqa: BLE001 – spiegeln.py ruft bei Fehlern sys.exit() auf
+        log.exception("Programm konnte nicht geladen werden")
+        _fehler_anzeigen(f"Programm konnte nicht geladen werden:\n{exc!r}\n\nProtokoll:\n{logdatei}")
+        return
 
-    SpiegelApp(spiegle_bild, finde_bilder).mainloop()
+    try:
+        SpiegelApp(spiegle_bild, finde_bilder).mainloop()
+    except Exception as exc:  # noqa: BLE001 – letzte Rettung, sonst stirbt die App stumm
+        log.exception("Unerwarteter Fehler")
+        _fehler_anzeigen(f"Unerwarteter Fehler:\n{exc}\n\nProtokoll:\n{logdatei}")
 
 
 if __name__ == "__main__":
