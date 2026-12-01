@@ -1,17 +1,48 @@
-# spiegeln.py
+# Image_Mirror
 
 Spiegelt alle Bilder in einem Ordner – horizontal (links ↔ rechts) oder vertikal (oben ↕ unten).
+Es gibt eine **Fensterversion** (`spiegeln.pyw`) und eine **Kommandozeilenversion** (`spiegeln.py`).
 
 ## Voraussetzungen
 
-- Python 3.9 oder neuer
+- Python 3.9 oder neuer – unter Windows das offizielle Python von [python.org](https://www.python.org/downloads/)
+  (nicht das MSYS2/MinGW-Python aus manchen Git-Bash-Installationen)
 - [Pillow](https://pypi.org/project/Pillow/)
 
+**Windows – PowerShell**
+
 ```powershell
-pip install Pillow
+py -3 -m pip install Pillow
 ```
 
-## Schnellstart
+**Windows – Git Bash**
+
+```bash
+py -3 -m pip install Pillow    # falls "py" nicht gefunden wird: vollständigen Pfad zur python.exe von python.org verwenden
+```
+
+**macOS / Linux**
+
+```bash
+python3 -m pip install Pillow
+```
+
+> Optional mit virtueller Umgebung: `py -3 -m venv .venv` und dann
+> `.venv\Scripts\python.exe -m pip install Pillow` (PowerShell) bzw. `.venv/Scripts/python.exe -m pip install Pillow` (Git Bash).
+> `spiegeln.pyw` nutzt eine vorhandene `.venv` automatisch.
+
+## Fensterversion (Doppelklick)
+
+Unter Windows einfach **`spiegeln.pyw` doppelklicken** – es öffnet sich ein Fenster ohne Konsole:
+
+1. **Durchsuchen…** – Ordner mit den Bildern wählen.
+2. **Richtung** – horizontal oder vertikal.
+3. Optional **Unterordner einbeziehen** und/oder **Originale überschreiben** (mit Sicherheitsabfrage).
+4. **Spiegeln** klicken – Fortschritt und Ergebnis erscheinen im Fenster.
+
+Aus dem Terminal startet man das Fenster mit `python spiegeln.pyw`.
+
+## Kommandozeile – Schnellstart
 
 Alle Bilder im Ordner `Screenshots` vertikal spiegeln und die Originale direkt ersetzen:
 

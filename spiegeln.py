@@ -45,6 +45,15 @@ def spiegle_bild(pfad: Path, richtung: str, ueberschreiben: bool) -> Path:
     return ziel
 
 
+def finde_bilder(ordner: Path, rekursiv: bool) -> list[Path]:
+    """Alle unterstützten Bilddateien im Ordner (optional mit Unterordnern)."""
+    muster = "**/*" if rekursiv else "*"
+    return [
+        p for p in ordner.glob(muster)
+        if p.is_file() and p.suffix.lower() in UNTERSTUETZTE_FORMATE
+    ]
+
+
 def main():
     parser = argparse.ArgumentParser(description="Spiegelt alle Bilder in einem Ordner.")
     parser.add_argument("ordner", type=str, help="Pfad zum Ordner mit den Bildern")
@@ -71,11 +80,7 @@ def main():
         print(f"Fehler: '{ordner}' ist kein gültiger Ordner.")
         sys.exit(1)
 
-    muster = "**/*" if args.rekursiv else "*"
-    bilddateien = [
-        p for p in ordner.glob(muster)
-        if p.is_file() and p.suffix.lower() in UNTERSTUETZTE_FORMATE
-    ]
+    bilddateien = finde_bilder(ordner, args.rekursiv)
 
     if not bilddateien:
         print(f"Keine unterstützten Bilder in '{ordner}' gefunden.")
